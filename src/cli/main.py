@@ -13,14 +13,19 @@ from ..core.vault import VaultLockedError
 from ..core.authentication import AuthenticationError
 from ..config.settings import get_settings
 from ..utils.logger import setup_logging
+from .session import SessionManager
 
 
 # Global password manager instance
 _pm: Optional[PasswordManager] = None
+_session_manager = SessionManager()
 
 
 def get_password_manager() -> PasswordManager:
-    """Get or create the password manager instance."""
+    """Get or create the password manager instance.
+
+    Automatically restores session from file if exists.
+    """
     global _pm
     if _pm is None:
         settings = get_settings()
@@ -28,6 +33,20 @@ def get_password_manager() -> PasswordManager:
             database_url=settings.database_url,
             common_passwords_file=settings.common_passwords_file
         )
+
+        # Try to restore session
+        session = _session_manager.load_session()
+        if session:
+            try:
+                # Auto-login with stored credentials
+                success = _pm.login(session["username"], session["master_password"])
+                if not success:
+                    # Session invalid, clear it
+                    _session_manager.clear_session()
+            except Exception:
+                # Session corrupted, clear it
+                _session_manager.clear_session()
+
     return _pm
 
 
@@ -97,6 +116,13 @@ def login(username: str, password: str):
             return
 
         if pm.login(username, password):
+            # Save session for future commands
+            _session_manager.save_session(
+                user_id=pm._current_user_id,
+                username=username,
+                master_password=password
+            )
+
             click.secho("✓ Login successful!", fg='green')
             click.echo("\nAvailable commands:")
             click.echo("  - password-manager add      Add a new password")
@@ -127,6 +153,10 @@ def logout():
             return
 
         pm.logout()
+
+        # Clear session file
+        _session_manager.clear_session()
+
         click.secho("✓ Logged out successfully", fg='green')
 
     except Exception as e:
