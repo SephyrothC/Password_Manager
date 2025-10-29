@@ -1,0 +1,9 @@
+# Core dependencies
+cryptography>=41.0.0
+click>=8.1.0
+sqlalchemy>=2.0.0
+python-dotenv>=1.0.0
+requests>=2.31.0
+pyperclip>=1.8.2
+
+# Development dependencies (install with: pip install -r requirements-dev.txt)
